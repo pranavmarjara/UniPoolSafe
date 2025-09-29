@@ -4,7 +4,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import RideCard from './RideCard';
+import RidesList from './RidesList';
+import CreateRideModal from './CreateRideModal';
 import { useTheme } from '../contexts/ThemeContext';
+import { useQuery } from '@tanstack/react-query';
 import heroImage from '@assets/generated_images/Student_carpooling_hero_illustration_194309d8.png';
 
 export default function Dashboard() {
@@ -12,69 +15,43 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('find-rides');
 
   // TODO: remove mock functionality - replace with real data
-  const mockRides = [
-    {
-      id: '1',
-      driver: {
-        name: 'Sarah Chen',
-        avatar: '/api/placeholder/40/40',
-        rating: 4.8,
-        verified: true,
-        ridesCompleted: 47
-      },
-      from: 'Main Campus',
-      to: 'Downtown Mall',
-      date: 'Today',
-      time: '3:30 PM',
-      price: 5,
-      seatsAvailable: 2,
-      totalSeats: 3,
-      estimatedSavings: 12
-    },
-    {
-      id: '2',
-      driver: {
-        name: 'Mike Johnson',
-        avatar: '/api/placeholder/40/40',
-        rating: 4.9,
-        verified: true,
-        ridesCompleted: 123
-      },
-      from: 'North Campus',
-      to: 'City Center',
-      date: 'Tomorrow',
-      time: '8:00 AM',
-      price: 7,
-      seatsAvailable: 1,
-      totalSeats: 4,
-      estimatedSavings: 15
-    },
-    {
-      id: '3',
-      driver: {
-        name: 'Emma Davis',
-        avatar: '/api/placeholder/40/40',
-        rating: 4.7,
-        verified: true,
-        ridesCompleted: 89
-      },
-      from: 'Main Campus',
-      to: 'Airport',
-      date: 'Dec 20',
-      time: '6:00 AM',
-      price: 15,
-      seatsAvailable: 3,
-      totalSeats: 4,
-      estimatedSavings: 35
-    }
-  ];
+  // Fetch real rides data
+  const { data: ridesData, isLoading: ridesLoading } = useQuery({
+    queryKey: ['/api/rides'],
+    select: (data) => data.slice(0, 3), // Show only first 3 rides on dashboard
+  });
 
-  const stats = [
-    { label: 'Total Savings', value: '$347', icon: TrendingDown, color: 'text-chart-1' },
-    { label: 'Rides Taken', value: '23', icon: Car, color: 'text-primary' },
-    { label: 'Verified Drivers', value: '156', icon: Shield, color: 'text-chart-1' },
-    { label: 'Active Students', value: '1,243', icon: Users, color: 'text-muted-foreground' }
-  ];
+  // Fetch real stats data  
+  const { data: statsData, isLoading: statsLoading } = useQuery({
+    queryKey: ['/api/stats'],
+  });
+
+  const stats = statsData ? [
+    { 
+      label: 'Total Savings', 
+      value: `$${statsData.totalSavings || 0}`, 
+      icon: TrendingDown, 
+      color: 'text-chart-1' 
+    },
+    { 
+      label: 'Rides Taken', 
+      value: statsData.totalRides || 0, 
+      icon: Car, 
+      color: 'text-primary' 
+    },
+    { 
+      label: 'Verified Drivers', 
+      value: statsData.verifiedDrivers || 0, 
+      icon: Shield, 
+      color: 'text-chart-1' 
+    },
+    { 
+      label: 'Active Students', 
+      value: statsData.activeStudents || 0, 
+      icon: Users, 
+      color: 'text-muted-foreground' 
+    }
+  ] : [];
 
   return (
     <div className="space-y-6">
@@ -95,10 +72,14 @@ export default function Dashboard() {
             <p className="text-muted-foreground max-w-md">
               Safe, verified student rides. Save money while building community with your fellow students.
             </p>
-            <Button data-testid="button-create-ride" className="mt-4">
-              <Plus className="h-4 w-4 mr-2" />
-              Create a Ride
-            </Button>
+            <CreateRideModal 
+              trigger={
+                <Button data-testid="button-create-ride" className="mt-4">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create a Ride
+                </Button>
+              } 
+            />
           </div>
         </div>
       </Card>
@@ -148,33 +129,35 @@ export default function Dashboard() {
       {/* Content Area */}
       <div className="space-y-4">
         {activeTab === 'find-rides' && (
-          <>
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold">Available Rides</h3>
-              <Button variant="outline" size="sm" data-testid="button-filter">
-                <Filter className="h-4 w-4 mr-2" />
-                Filter
-              </Button>
-            </div>
-            <div className="grid gap-4">
-              {mockRides.map((ride) => (
-                <RideCard key={ride.id} ride={ride} />
-              ))}
-            </div>
-          </>
+          <RidesList />
         )}
 
         {activeTab === 'my-rides' && (
-          <div className="text-center py-12">
-            <Car className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-semibold mb-2">No Active Rides</h3>
-            <p className="text-muted-foreground mb-4">
-              You don't have any active rides. Create or join a ride to get started!
-            </p>
-            <Button data-testid="button-create-first-ride">
-              <Plus className="h-4 w-4 mr-2" />
-              Create Your First Ride
-            </Button>
+          <div>
+            {ridesLoading ? (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                <p className="text-muted-foreground">Loading your rides...</p>
+              </div>
+            ) : ridesData && ridesData.length > 0 ? (
+              <div className="grid gap-4">
+                {ridesData.map((ride) => (
+                  <RideCard key={ride.id} ride={ride} />
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <Car className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No Active Rides</h3>
+                <p className="text-muted-foreground mb-4">
+                  You don't have any active rides. Create or join a ride to get started!
+                </p>
+                <Button data-testid="button-create-first-ride">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Your First Ride
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

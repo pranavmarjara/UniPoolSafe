@@ -3,6 +3,9 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useMutation } from '@tanstack/react-query';
+import { apiRequest, queryClient } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
 
 interface RideCardProps {
   ride: {
@@ -26,8 +29,34 @@ interface RideCardProps {
 }
 
 export default function RideCard({ ride }: RideCardProps) {
+  const { toast } = useToast();
+  
+  const bookRide = useMutation({
+    mutationFn: async ({ rideId, seatsBooked }: { rideId: string; seatsBooked: number }) => {
+      return apiRequest(`/api/rides/${rideId}/book`, {
+        method: 'POST',
+        body: JSON.stringify({ seatsBooked }),
+      });
+    },
+    onSuccess: () => {
+      toast({
+        title: 'Ride booked successfully!',
+        description: 'Your booking has been confirmed. Check your messages for driver contact details.',
+      });
+      // Invalidate and refetch rides
+      queryClient.invalidateQueries({ queryKey: ['/api/rides'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Booking failed',
+        description: error?.message || 'Unable to book the ride. Please try again.',
+        variant: 'destructive',
+      });
+    },
+  });
+
   const handleBookRide = () => {
-    console.log('Book ride clicked:', ride.id);
+    bookRide.mutate({ rideId: ride.id, seatsBooked: 1 });
   };
 
   const handleMessage = () => {
@@ -118,9 +147,10 @@ export default function RideCard({ ride }: RideCardProps) {
         <Button 
           className="flex-1" 
           onClick={handleBookRide}
+          disabled={bookRide.isPending}
           data-testid={`button-book-${ride.id}`}
         >
-          Book Ride
+          {bookRide.isPending ? 'Booking...' : 'Book Ride'}
         </Button>
       </CardFooter>
     </Card>
